@@ -439,6 +439,18 @@ func (sws *serverWatchStream) sendLoop() {
 
 			start := time.Now()
 
+			if wresp.CompactRevision != 0 && wresp.WatchID != clientv3.InvalidWatchID {
+				if err := sws.watchStream.Cancel(wresp.WatchID); err != nil && !errors.Is(err, mvcc.ErrWatcherNotExist) {
+					sws.lg.Warn("failed to cancel compacted watcher",
+						zap.Int64("watch-id", int64(wresp.WatchID)), zap.Error(err))
+				}
+				sws.mu.Lock()
+				delete(sws.progress, wresp.WatchID)
+				delete(sws.prevKV, wresp.WatchID)
+				delete(sws.fragment, wresp.WatchID)
+				sws.mu.Unlock()
+			}
+
 			// TODO(fuweid): do we still need copy here?
 			evs := wresp.Events
 			events := make([]*mvccpb.Event, len(evs))
