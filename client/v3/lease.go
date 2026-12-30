@@ -310,15 +310,15 @@ func (l *lessor) KeepAlive(ctx context.Context, id LeaseID) (<-chan *LeaseKeepAl
 		ka.ctxs = append(ka.ctxs, ctx)
 		ka.chs = append(ka.chs, ch)
 	}
+	l.firstKeepAliveOnce.Do(func() {
+		go l.recvKeepAliveLoop()
+		go l.deadlineLoop()
+	})
 	l.mu.Unlock()
 
 	if ctx.Done() != nil {
 		go l.keepAliveCtxCloser(ctx, id, ka.donec)
 	}
-	l.firstKeepAliveOnce.Do(func() {
-		go l.recvKeepAliveLoop()
-		go l.deadlineLoop()
-	})
 
 	return ch, nil
 }
@@ -340,8 +340,10 @@ func (l *lessor) KeepAliveOnce(ctx context.Context, id LeaseID) (*LeaseKeepAlive
 
 func (l *lessor) Close() error {
 	l.stopCancel()
+	l.mu.Lock()
 	// close for synchronous teardown if stream goroutines never launched
 	l.firstKeepAliveOnce.Do(func() { close(l.donec) })
+	l.mu.Unlock()
 	<-l.donec
 	return nil
 }
